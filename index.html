@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <title>NexAI</title>
+  <style>
+    :root {
+      --bg: #0f0f0f;
+      --bg-alt: #181818;
+      --accent: #0078d4;
+      --accent-soft: rgba(0, 120, 212, 0.18);
+      --text: #f5f5f5;
+      --text-muted: #a0a0a0;
+      --radius: 10px;
+      --shadow-soft: 0 12px 30px rgba(0, 0, 0, 0.6);
+      --font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: radial-gradient(circle at top left, #202020, #050505);
+      color: var(--text);
+      font-family: var(--font);
+    }
+
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .app-shell {
+      width: 100%;
+      max-width: 960px;
+      height: 90vh;
+      background: linear-gradient(135deg, #111111, #181818);
+      border-radius: 16px;
+      box-shadow: var(--shadow-soft);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .app-header {
+      padding: 16px 24px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .app-title {
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .app-subtitle {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .app-main {
+      flex: 1;
+      display: flex;
+      padding: 16px 24px 20px;
+    }
+
+    .chat-panel {
+      flex: 1;
+      background: var(--bg-alt);
+      border-radius: 14px;
+      display: flex;
+      flex-direction: column;
+      padding: 12px;
+      gap: 10px;
+    }
+
+    .chat-window {
+      flex: 1;
+      background: var(--bg);
+      border-radius: 10px;
+      padding: 12px 12px 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .message {
+      max-width: 80%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 14px;
+      line-height: 1.4;
+      word-wrap: break-word;
+      white-space: pre-wrap;
+    }
+
+    .message.user {
+      align-self: flex-end;
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .message.assistant {
+      align-self: flex-start;
+      background: var(--accent-soft);
+      border: 1px solid rgba(0, 120, 212, 0.5);
+    }
+
+    .chat-input-bar {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .chat-input-bar input {
+      flex: 1;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: #101010;
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
+    }
+
+    .chat-input-bar input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px rgba(0, 120, 212, 0.6);
+    }
+
+    .chat-input-bar button {
+      padding: 0 18px;
+      border-radius: 10px;
+      border: none;
+      background: var(--accent);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.05s ease;
+    }
+
+    .chat-input-bar button:hover {
+      background: #0a84e6;
+    }
+
+    .chat-input-bar button:active {
+      transform: scale(0.97);
+    }
+
+    .status-bar {
+      font-size: 12px;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      padding: 0 2px;
+    }
+
+    .chat-window::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    .chat-window::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.18);
+      border-radius: 3px;
+    }
+  </style>
+  <!-- TensorFlow.js pour le réseau de neurones -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="app-title">Mini IA LLM</div>
+      <div class="app-subtitle">Réseau de neurones · Deep learning · 100% dans le navigateur</div>
+    </header>
+
+    <main class="app-main">
+      <section class="chat-panel">
+        <div class="status-bar">
+          <span id="status-text">Initialisation du modèle…</span>
+          <span id="status-extra"></span>
+        </div>
+        <div id="chat-window" class="chat-window"></div>
+
+        <form id="chat-form" class="chat-input-bar">
+          <input
+            id="chat-input"
+            type="text"
+            placeholder="Écris un message (l'IA est petite, mais réelle)…"
+            autocomplete="off"
+          />
+          <button type="submit">Envoyer</button>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    // ==========================
+    // UI DE BASE
+    // ==========================
+    const chatWindow = document.getElementById("chat-window");
+    const chatForm = document.getElementById("chat-form");
+    const chatInput = document.getElementById("chat-input");
+    const statusText = document.getElementById("status-text");
+    const statusExtra = document.getElementById("status-extra");
+
+    function addMessage(role, content) {
+      const div = document.createElement("div");
+      div.classList.add("message", role === "user" ? "user" : "assistant");
+      div.textContent = content;
+      chatWindow.appendChild(div);
+      chatWindow.scrollTop = chatWindow.scrollHeight;
+    }
+
+    // ==========================
+    // TOKENISATION CARACTÈRE
+    // ==========================
+    const corpusText =
+      "Bonjour, je suis une petite intelligence artificielle de démonstration. " +
+      "Je fonctionne entièrement dans ton navigateur avec un réseau de neurones simple. " +
+      "Je ne suis pas aussi puissante qu'un grand modèle, mais je montre le principe du deep learning.";
+
+    let char2idx = {};
+    let idx2char = [];
+    let vocabSize = 0;
+
+    function buildVocab(text) {
+      const set = new Set(text.split(""));
+      idx2char = Array.from(set);
+      idx2char.sort();
+      idx2char.unshift("<pad>");
+      char2idx = {};
+      idx2char.forEach((ch, i) => (char2idx[ch] = i));
+      vocabSize = idx2char.length;
+    }
+
+    function textToIds(text) {
+      const chars = text.split("");
+      const ids = chars.map(ch => char2idx[ch] ?? 0);
+      return ids;
+    }
+
+    function idsToText(ids) {
+      return ids.map(i => idx2char[i] ?? "").join("");
+    }
+
+    // ==========================
+    // MODÈLE RNN SIMPLE
+    // ==========================
+    let model;
+    const EMBED_DIM = 64;
+    const RNN_UNITS = 128;
+    const SEQ_LEN = 80;
+
+    function buildModel() {
+      model = tf.sequential();
+      model.add(tf.layers.embedding({
+        inputDim: vocabSize,
+        outputDim: EMBED_DIM,
+        inputLength: SEQ_LEN
+      }));
+      model.add(tf.layers.simpleRNN({
+        units: RNN_UNITS,
+        returnSequences: false,
+        activation: "tanh"
+      }));
+      model.add(tf.layers.dense({
+        units: vocabSize,
+        activation: "softmax"
+      }));
+      model.compile({
+        optimizer: tf.train.adam(0.01),
+        loss: "sparseCategoricalCrossentropy"
+      });
+    }
+
+    // ==========================
+    // PRÉPARATION DES DONNÉES
+    // ==========================
+    function makeTrainingData(text) {
+      const ids = textToIds(text);
+      const xs = [];
+      const ys = [];
+      for (let i = 0; i < ids.length - SEQ_LEN; i++) {
+        const seq = ids.slice(i, i + SEQ_LEN);
+        const target = ids[i + SEQ_LEN];
+        xs.push(seq);
+        ys.push(target);
+      }
+      const xsTensor = tf.tensor2d(xs, [xs.length, SEQ_LEN], "int32");
+      const ysTensor = tf.tensor1d(ys, "int32");
+      return { xsTensor, ysTensor };
+    }
+
+    async function trainModel() {
+      statusText.textContent = "Entraînement du mini réseau de neurones…";
+      const { xsTensor, ysTensor } = makeTrainingData(corpusText);
+      const BATCH_SIZE = 32;
+      const EPOCHS = 8;
+
+      await model.fit(xsTensor, ysTensor, {
+        batchSize: BATCH_SIZE,
+        epochs: EPOCHS,
+        shuffle: true,
+        callbacks: {
+          onEpochEnd: (epoch, logs) => {
+            statusExtra.textContent = `Epoch ${epoch + 1}/${EPOCHS} – loss: ${logs.loss.toFixed(3)}`;
+          }
+        }
+      });
+
+      xsTensor.dispose();
+      ysTensor.dispose();
+      statusText.textContent = "Mini IA prête (modèle entraîné sur un petit texte).";
+      statusExtra.textContent = "";
+      addMessage("assistant", "Salut ! Je suis une mini IA basée sur un réseau de neurones. Pose-moi une question simple.");
+    }
+
+    // ==========================
+    // GÉNÉRATION DE TEXTE
+    // ==========================
+    function sampleFromProbs(probs, temperature = 0.8) {
+      const logits = probs.map(p => Math.log(p + 1e-8) / temperature);
+      const maxLogit = Math.max(...logits);
+      const exp = logits.map(l => Math.exp(l - maxLogit));
+      const sumExp = exp.reduce((a, b) => a + b, 0);
+      const norm = exp.map(e => e / sumExp);
+      let r = Math.random();
+      for (let i = 0; i < norm.length; i++) {
+        r -= norm[i];
+        if (r <= 0) return i;
+      }
+      return norm.length - 1;
+    }
+
+    async function generateText(prompt, maxLen = 120) {
+      const base = (prompt + " ").slice(-SEQ_LEN);
+      let ids = textToIds(base);
+      if (ids.length < SEQ_LEN) {
+        const pad = Array(SEQ_LEN - ids.length).fill(0);
+        ids = pad.concat(ids);
+      } else if (ids.length > SEQ_LEN) {
+        ids = ids.slice(-SEQ_LEN);
+      }
+
+      let generated = "";
+      let input = tf.tensor2d([ids], [1, SEQ_LEN], "int32");
+
+      for (let i = 0; i < maxLen; i++) {
+        const preds = model.predict(input);
+        const probs = Array.from(preds.dataSync());
+        preds.dispose();
+
+        const nextId = sampleFromProbs(probs, 0.8);
+        const nextChar = idx2char[nextId] || "";
+        generated += nextChar;
+
+        ids.push(nextId);
+        ids = ids.slice(-SEQ_LEN);
+        input.dispose();
+        input = tf.tensor2d([ids], [1, SEQ_LEN], "int32");
+      }
+
+      input.dispose();
+      return generated;
+    }
+
+    async function generateAnswer(userText) {
+      const prompt = "Question: " + userText + "\nRéponse:";
+      const gen = await generateText(prompt, 160);
+      const idx = gen.toLowerCase().indexOf("question:");
+      if (idx !== -1) {
+        return gen.slice(idx + "question:".length).trim();
+      }
+      return gen.trim();
+    }
+
+    // ==========================
+    // GESTION DU FORMULAIRE
+    // ==========================
+    let modelReady = false;
+
+    chatForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = chatInput.value.trim();
+      if (!text) return;
+      addMessage("user", text);
+      chatInput.value = "";
+
+      if (!modelReady) {
+        addMessage("assistant", "Le modèle est encore en entraînement, attends quelques secondes…");
+        return;
+      }
+
+      const reply = await generateAnswer(text);
+      addMessage("assistant", reply || "(réponse vide du mini modèle)");
+    });
+
+    // ==========================
+    // INITIALISATION
+    // ==========================
+    async function init() {
+      buildVocab(corpusText);
+      buildModel();
+      await trainModel();
+      modelReady = true;
+    }
+
+    init();
+  </script>
+</body>
+</html>
